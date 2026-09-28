@@ -343,15 +343,15 @@ Record property expenses (category, amount, date, notes). Delete when entered in
 
 **Path:** `/owner/payroll`
 
-1. **Staff → Set pay**, or **Payroll → Staff pay profiles → Edit** (owner only). Salary prorates from hire date; daily = rate × days worked; hourly = rate × attendance hours when punches exist, otherwise the period amount. MoMo/bank, TIN/SSNIT, include in payroll. **Run payroll** or **Regenerate draft** refreshes the period sheet.
-2. **Payroll → Add payroll staff** for people who should be paid without a login (name, role, phone, and the same pay fields). This does not invite them.
-3. Add a **housekeeping commission** rule if cleaners earn per completed clean — flat GHS, % of a fixed base, or **% of the room’s nightly rate**. Commission still applies only to software accounts that complete tasks (not owners). Use **Manual commission** for one-off bonuses, then regenerate the draft.
+1. **Staff → Set pay**, or **Payroll → Staff → Edit** (owner only). Salary prorates from hire date; daily = rate × days worked; hourly = rate × attendance hours when punches exist, otherwise the period amount. MoMo/bank, TIN/SSNIT, include in payroll. **Run payroll** or **Regenerate draft** on **This period** refreshes the sheet.
+2. **Payroll → Staff → Add payroll staff** for people who should be paid without a login (name, role, phone, and the same pay fields). This does not invite them.
+3. **Payroll → Setup**: add a **housekeeping commission** rule if cleaners earn per completed clean — flat GHS, % of a fixed base, or **% of the room’s nightly rate**. Commission still applies only to software accounts that complete tasks (not owners). Use **Manual commission** for one-off bonuses, then regenerate the draft.
 4. **Run payroll** for the period → review lines (exclude anyone who should not be paid) → **Approve** → **Mark paid**. Overlapping period dates are rejected. You can **Unapprove** or **Void** a run that is not yet paid.
-5. **Payroll settings** (owner): default cycle, SSNIT staff/employer rates, SSNIT max/min insurable (2026 defaults ₵69,000 / ₵587.80), when to apply SSNIT/PAYE, and optional dual-approval (submit before approve). PAYE bands stay 2026 GRA in code.
+5. **Payroll → Setup → Payroll settings** (owner): default cycle, SSNIT staff/employer rates, SSNIT max/min insurable (2026 defaults ₵69,000 / ₵587.80), when to apply SSNIT/PAYE, and optional dual-approval (submit before approve). PAYE bands stay 2026 GRA in code.
 6. **SSNIT:** staff rate of **capped basic** is deducted; employer rate is hotel cost. Provident (0–16.5% of basic on the pay profile) reduces chargeable income and take-home.
 7. **PAYE:** After SSNIT and provident, chargeable income uses 2026 GRA monthly bands. Booking and maintenance commission rules can accrue on reservation create / complaint resolve.
 8. Export **payslip PDF**, PAYE withholding CSV, SSNIT remittance CSV, MoMo/bank checklist. Staff (receptionist/technician) can download **My payslips** after paid.
-9. **Advances:** record a salary advance; it recovers as a deduction on the next draft. **Exclude** leaves someone unpaid this period. **Reopen** a closed period only if there is no paid run.
+9. **Payroll → Setup → Advances:** record a salary advance; it recovers as a deduction on the next draft. **Exclude** leaves someone unpaid this period. **Reopen** a closed period only if there is no paid run.
 
 Managers can prepare **draft** runs and submit for approval (you get SMS/email). Only you set rates, approve, mark paid, void/unapprove, exclude lines, and export disbursement files. If a draft was created before SSNIT or PAYE, **regenerate** it so the statutory amounts are stored on the lines.
 

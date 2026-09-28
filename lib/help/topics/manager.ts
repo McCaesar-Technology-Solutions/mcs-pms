@@ -211,7 +211,7 @@ export const managerHelpTopics: HelpTopic[] = [
     title: 'Prepare payroll drafts',
     summary: 'Managers draft; owners approve and pay.',
     steps: [
-      'Open Payroll — review the current period.',
+      'Open Payroll → This period to review the current draft. Staff lists pay profiles the owner set.',
       'Create or regenerate a draft pay run if the owner has set pay profiles or added payroll staff.',
       'Staff SSNIT of basic is deducted from net; employer SSNIT is hotel cost (not paid to staff). Rates come from owner payroll settings.',
       'PAYE is withheld after SSNIT using 2026 GRA bands on chargeable income (gross less staff SSNIT).',

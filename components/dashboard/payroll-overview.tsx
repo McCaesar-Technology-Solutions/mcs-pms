@@ -38,6 +38,7 @@ import {
 import { PayrollOnlyStaffDialog } from '@/components/dashboard/payroll-only-staff-dialog'
 import { StaffPayProfileDialog } from '@/components/dashboard/staff-pay-profile-dialog'
 import { DataEmptyState } from '@/components/dashboard/data-empty-state'
+import { PageTabShell } from '@/components/dashboard/page-tab-shell'
 import { BulkSelectCheckbox } from '@/components/dashboard/bulk-select-checkbox'
 import { FormField, APP_FIELD_CLASS } from '@/components/ui/form-field'
 import {
@@ -360,8 +361,20 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
     })
   }
 
+  const payrollTabs = [
+    { id: 'period', label: 'This period' },
+    { id: 'staff', label: 'Staff' },
+    ...(canManageRates ? [{ id: 'setup' as const, label: 'Setup' }] : []),
+  ]
+
   return (
-    <div className="space-y-6">
+    <>
+      <PageTabShell
+        defaultTab="period"
+        tabs={payrollTabs}
+        panels={{
+          period: (
+            <div className="space-y-6">
       {/* Header actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2">
@@ -446,7 +459,6 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
           <p className={`mt-2 text-2xl font-bold text-foreground ${MONEY_CLASS}`}>
             {formatGhs(run?.totalNet ?? 0)}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Staff take-home after SSNIT and PAYE</p>
           <div className="mt-2">
             <TrendPill value={netDelta} />
           </div>
@@ -478,28 +490,24 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
             <p className={`mt-1 text-lg font-semibold text-foreground ${MONEY_CLASS}`}>
               {formatGhs(run.totalSsnitEmployee)}
             </p>
-            <p className="text-[11px] text-muted-foreground">Deducted from take-home</p>
           </div>
           <div>
             <p className="text-xs font-medium text-muted-foreground">Employer SSNIT 13%</p>
             <p className={`mt-1 text-lg font-semibold text-foreground ${MONEY_CLASS}`}>
               {formatGhs(run.totalSsnitEmployer)}
             </p>
-            <p className="text-[11px] text-muted-foreground">Hotel cost — not paid to staff</p>
           </div>
           <div>
             <p className="text-xs font-medium text-muted-foreground">PAYE</p>
             <p className={`mt-1 text-lg font-semibold text-foreground ${MONEY_CLASS}`}>
               {formatGhs(run.totalPaye)}
             </p>
-            <p className="text-[11px] text-muted-foreground">GRA 2026 bands after SSNIT</p>
           </div>
           <div>
             <p className="text-xs font-medium text-muted-foreground">SSNIT remittance 18.5%</p>
             <p className={`mt-1 text-lg font-semibold text-foreground ${MONEY_CLASS}`}>
               {formatGhs(roundMoney(run.totalSsnitEmployee + run.totalSsnitEmployer))}
             </p>
-            <p className="text-[11px] text-muted-foreground">Due to SSNIT on basic pay</p>
           </div>
         </div>
       )}
@@ -520,7 +528,6 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
       {/* Run workflow */}
       {run && (
         <div className="soft-panel flex flex-wrap items-center gap-2 px-4 py-3">
-          <span className="text-sm text-muted-foreground">Actions:</span>
           {(run.status === 'draft' || run.status === 'pending_approval') && (
             <button
               type="button"
@@ -612,333 +619,6 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
           )}
         </div>
       )}
-
-      {/* Commission rules (owner) */}
-      {canManageRates && (
-        <div className="surface-card">
-          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Payroll settings</h3>
-              <p className="text-xs text-muted-foreground">
-                Default cycle, SSNIT rates, and when to apply SSNIT / PAYE.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="app-btn app-btn-secondary text-xs"
-            >
-              Edit settings
-            </button>
-          </div>
-          <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Default cycle</p>
-              <p className="text-sm font-medium capitalize text-foreground">
-                {data.settings.defaultCycle}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">SSNIT staff / employer</p>
-              <p className="text-sm font-medium text-foreground">
-                {(data.settings.ssnitEmployeeRate * 100).toFixed(1)}% /{' '}
-                {(data.settings.ssnitEmployerRate * 100).toFixed(1)}%
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">SSNIT when</p>
-              <p className="text-sm font-medium text-foreground">
-                {data.settings.ssnitMode === 'when_number'
-                  ? 'Has SSNIT number'
-                  : data.settings.ssnitMode}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">PAYE when</p>
-              <p className="text-sm font-medium text-foreground">
-                {data.settings.payeMode === 'when_tin' ? 'Has TIN' : data.settings.payeMode}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {canManageRates && (
-        <div className="surface-card">
-          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Salary advances</h3>
-              <p className="text-xs text-muted-foreground">
-                Open advances recover as deductions on the next draft regenerate.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {period?.id && period.status === 'closed' && run?.status !== 'paid' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    runAction(() => reopenPayPeriod(period.id), 'Pay period reopened')
-                  }
-                  className="app-btn app-btn-secondary text-xs"
-                >
-                  Reopen period
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setAdvanceOpen(true)}
-                className="app-btn app-btn-primary text-xs"
-              >
-                Add advance
-              </button>
-            </div>
-          </div>
-          {data.openAdvances.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">No open advances.</p>
-          ) : (
-            <ul className="soft-list px-4 pb-4">
-              {data.openAdvances.map((adv) => (
-                <li
-                  key={adv.id}
-                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {adv.workerName} · {formatGhs(adv.amount)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {adv.issuedOn} · {adv.description}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-xs font-semibold text-destructive hover:underline"
-                    onClick={() => runAction(() => voidPayrollAdvance(adv.id), 'Advance voided')}
-                  >
-                    Void
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* Commission rules (owner) */}
-      {canManageRates && (
-        <div className="surface-card">
-          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Commission rules</h3>
-              <p className="text-xs text-muted-foreground">
-                Accrue on housekeeping, booking, or maintenance. Add a one-off bonus below.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setManualCommissionOpen(true)}
-                className="app-btn app-btn-secondary inline-flex items-center gap-1.5 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Manual commission
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingRule(null)
-                  setRuleOpen(true)
-                }}
-                className="app-btn app-btn-primary inline-flex items-center gap-1.5 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add rule
-              </button>
-            </div>
-          </div>
-          {data.commissionRules.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">
-              No rules yet. Add a flat fee per clean to start accruing commission.
-            </p>
-          ) : (
-            <ul className="soft-list px-4 pb-4">
-              {data.commissionRules.map((rule) => (
-                <li
-                  key={rule.id}
-                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{rule.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {rule.rateType === 'flat'
-                        ? `${formatGhs(rule.rateValue)} flat`
-                        : rule.percentSource === 'room_nightly'
-                          ? `${rule.rateValue}% of room nightly rate`
-                          : `${rule.rateValue}% of ${formatGhs(rule.percentBaseAmount)}`}
-                      {rule.taskType ? ` · ${rule.taskType}` : ''}
-                      {rule.roleFilter ? ` · ${rule.roleFilter}` : ''}
-                      {!rule.active ? ' · inactive' : ''}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-primary hover:underline"
-                      onClick={() => {
-                        setEditingRule(rule)
-                        setRuleOpen(true)
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-destructive hover:underline"
-                      onClick={() =>
-                        runAction(() => deleteCommissionRule(rule.id), 'Rule deleted')
-                      }
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {loginPayStaff.length > 0 && (
-        <div className="surface-card">
-          <div className="surface-card-header">
-            <h3 className="text-sm font-semibold text-foreground">Staff pay profiles</h3>
-            <p className="text-xs text-muted-foreground">
-              {canManageRates
-                ? 'Owner can edit pay, MoMo/bank, TIN, and SSNIT here. Run or regenerate payroll to refresh the period sheet.'
-                : 'Saved from Staff → Set pay. Ask the owner to change rates. Run payroll to add them to the period table.'}
-            </p>
-          </div>
-          <ul className="soft-list px-4 pb-4">
-            {loginPayStaff.map((person) => (
-              <li
-                key={person.id}
-                className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {person.staffName ?? 'Staff'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {person.staffSpecialty || person.staffRole}
-                    {!person.payrollActive ? ' · not in runs' : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <p className={`text-sm font-semibold text-foreground ${MONEY_CLASS}`}>
-                    {formatGhs(person.baseAmount)}
-                    <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                      {PAY_TYPE_LABELS[person.payType]}
-                    </span>
-                  </p>
-                  {canManageRates && person.profileId && (
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-primary hover:underline"
-                      onClick={() => setEditingLoginPay(person)}
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {(canManageRates || offSystemStaff.length > 0) && (
-        <div className="surface-card">
-          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Payroll staff without a login</h3>
-              <p className="text-xs text-muted-foreground">
-                Name, role, and phone only. They are paid here and are not invited into the software.
-              </p>
-            </div>
-            {canManageRates && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPayrollOnly(null)
-                  setPayrollOnlyOpen(true)
-                }}
-                className="app-btn app-btn-primary inline-flex items-center gap-1.5 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add payroll staff
-              </button>
-            )}
-          </div>
-          {offSystemStaff.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">
-              No payroll-only staff yet. Use this for cooks, security, and anyone who should be paid
-              without a login.
-            </p>
-          ) : (
-            <ul className="soft-list px-4 pb-4">
-              {offSystemStaff.map((person) => (
-                <li
-                  key={person.id}
-                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{person.staffName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {person.jobTitle || person.staffRole}
-                      {person.phone ? ` · ${person.phone}` : ''}
-                      {!person.payrollActive ? ' · not in runs' : ''}
-                    </p>
-                  </div>
-                  {canManageRates && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className="text-xs font-semibold text-primary hover:underline"
-                        onClick={() => {
-                          setEditingPayrollOnly(person)
-                          setPayrollOnlyOpen(true)
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="text-xs font-semibold text-destructive hover:underline"
-                        onClick={() => {
-                          if (
-                            !window.confirm(
-                              `Remove ${person.staffName ?? 'this person'} from payroll? Past pay runs keep their name.`,
-                            )
-                          ) {
-                            return
-                          }
-                          runAction(
-                            () => deletePayrollOnlyEmployee(person.id),
-                            'Removed from payroll',
-                          )
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
       {/* Employee table */}
       <div className="surface-card">
         <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -973,19 +653,6 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
             >
               Set pay profile
             </Link>
-            {canManageRates && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPayrollOnly(null)
-                  setPayrollOnlyOpen(true)
-                }}
-                className="app-btn app-btn-primary inline-flex items-center gap-1.5 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add payroll staff
-              </button>
-            )}
           </div>
         </div>
 
@@ -1266,7 +933,353 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
           </>
         )}
       </div>
+            </div>
+          ),
+          staff: (
+            <div className="space-y-6">
+      {loginPayStaff.length > 0 && (
+        <div className="surface-card">
+          <div className="surface-card-header">
+            <h3 className="text-sm font-semibold text-foreground">Staff pay profiles</h3>
+            <p className="text-xs text-muted-foreground">
+              {canManageRates
+                ? 'Pay, MoMo, bank, TIN, and SSNIT. Regenerate the draft to refresh this period.'
+                : 'Set on Staff. Ask the owner to change rates.'}
+            </p>
+          </div>
+          <ul className="soft-list px-4 pb-4">
+            {loginPayStaff.map((person) => (
+              <li
+                key={person.id}
+                className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    {person.staffName ?? 'Staff'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {person.staffSpecialty || person.staffRole}
+                    {!person.payrollActive ? ' · not in runs' : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <p className={`text-sm font-semibold text-foreground ${MONEY_CLASS}`}>
+                    {formatGhs(person.baseAmount)}
+                    <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+                      {PAY_TYPE_LABELS[person.payType]}
+                    </span>
+                  </p>
+                  {canManageRates && person.profileId && (
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-primary hover:underline"
+                      onClick={() => setEditingLoginPay(person)}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
+      {(canManageRates || offSystemStaff.length > 0) && (
+        <div className="surface-card">
+          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Payroll staff without a login</h3>
+              <p className="text-xs text-muted-foreground">
+                Name, role, and phone only. They are paid here and are not invited into the software.
+              </p>
+            </div>
+            {canManageRates && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPayrollOnly(null)
+                  setPayrollOnlyOpen(true)
+                }}
+                className="app-btn app-btn-primary inline-flex items-center gap-1.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add payroll staff
+              </button>
+            )}
+          </div>
+          {offSystemStaff.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">
+              No payroll-only staff yet. Use this for cooks, security, and anyone who should be paid
+              without a login.
+            </p>
+          ) : (
+            <ul className="soft-list px-4 pb-4">
+              {offSystemStaff.map((person) => (
+                <li
+                  key={person.id}
+                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{person.staffName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {person.jobTitle || person.staffRole}
+                      {person.phone ? ` · ${person.phone}` : ''}
+                      {!person.payrollActive ? ' · not in runs' : ''}
+                    </p>
+                  </div>
+                  {canManageRates && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-primary hover:underline"
+                        onClick={() => {
+                          setEditingPayrollOnly(person)
+                          setPayrollOnlyOpen(true)
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-destructive hover:underline"
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `Remove ${person.staffName ?? 'this person'} from payroll? Past pay runs keep their name.`,
+                            )
+                          ) {
+                            return
+                          }
+                          runAction(
+                            () => deletePayrollOnlyEmployee(person.id),
+                            'Removed from payroll',
+                          )
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {loginPayStaff.length === 0 && !canManageRates && offSystemStaff.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No pay profiles yet. The owner sets rates.
+        </p>
+      )}
+            </div>
+          ),
+          ...(canManageRates
+            ? {
+                setup: (
+                  <div className="space-y-6">
+      {/* Commission rules (owner) */}
+      {canManageRates && (
+        <div className="surface-card">
+          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Payroll settings</h3>
+              <p className="text-xs text-muted-foreground">
+                Default cycle, SSNIT rates, and when to apply SSNIT / PAYE.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="app-btn app-btn-secondary text-xs"
+            >
+              Edit settings
+            </button>
+          </div>
+          <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Default cycle</p>
+              <p className="text-sm font-medium capitalize text-foreground">
+                {data.settings.defaultCycle}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">SSNIT staff / employer</p>
+              <p className="text-sm font-medium text-foreground">
+                {(data.settings.ssnitEmployeeRate * 100).toFixed(1)}% /{' '}
+                {(data.settings.ssnitEmployerRate * 100).toFixed(1)}%
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">SSNIT when</p>
+              <p className="text-sm font-medium text-foreground">
+                {data.settings.ssnitMode === 'when_number'
+                  ? 'Has SSNIT number'
+                  : data.settings.ssnitMode}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">PAYE when</p>
+              <p className="text-sm font-medium text-foreground">
+                {data.settings.payeMode === 'when_tin' ? 'Has TIN' : data.settings.payeMode}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {canManageRates && (
+        <div className="surface-card">
+          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Salary advances</h3>
+              <p className="text-xs text-muted-foreground">
+                Open advances recover as deductions on the next draft regenerate.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {period?.id && period.status === 'closed' && run?.status !== 'paid' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    runAction(() => reopenPayPeriod(period.id), 'Pay period reopened')
+                  }
+                  className="app-btn app-btn-secondary text-xs"
+                >
+                  Reopen period
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAdvanceOpen(true)}
+                className="app-btn app-btn-primary text-xs"
+              >
+                Add advance
+              </button>
+            </div>
+          </div>
+          {data.openAdvances.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">No open advances.</p>
+          ) : (
+            <ul className="soft-list px-4 pb-4">
+              {data.openAdvances.map((adv) => (
+                <li
+                  key={adv.id}
+                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      {adv.workerName} · {formatGhs(adv.amount)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {adv.issuedOn} · {adv.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-destructive hover:underline"
+                    onClick={() => runAction(() => voidPayrollAdvance(adv.id), 'Advance voided')}
+                  >
+                    Void
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Commission rules (owner) */}
+      {canManageRates && (
+        <div className="surface-card">
+          <div className="surface-card-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Commission rules</h3>
+              <p className="text-xs text-muted-foreground">
+                Accrue on housekeeping, booking, or maintenance. Add a one-off bonus below.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setManualCommissionOpen(true)}
+                className="app-btn app-btn-secondary inline-flex items-center gap-1.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Manual commission
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingRule(null)
+                  setRuleOpen(true)
+                }}
+                className="app-btn app-btn-primary inline-flex items-center gap-1.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add rule
+              </button>
+            </div>
+          </div>
+          {data.commissionRules.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">
+              No rules yet. Add a flat fee per clean to start accruing commission.
+            </p>
+          ) : (
+            <ul className="soft-list px-4 pb-4">
+              {data.commissionRules.map((rule) => (
+                <li
+                  key={rule.id}
+                  className="soft-list-item flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{rule.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {rule.rateType === 'flat'
+                        ? `${formatGhs(rule.rateValue)} flat`
+                        : rule.percentSource === 'room_nightly'
+                          ? `${rule.rateValue}% of room nightly rate`
+                          : `${rule.rateValue}% of ${formatGhs(rule.percentBaseAmount)}`}
+                      {rule.taskType ? ` · ${rule.taskType}` : ''}
+                      {rule.roleFilter ? ` · ${rule.roleFilter}` : ''}
+                      {!rule.active ? ' · inactive' : ''}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-primary hover:underline"
+                      onClick={() => {
+                        setEditingRule(rule)
+                        setRuleOpen(true)
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-destructive hover:underline"
+                      onClick={() =>
+                        runAction(() => deleteCommissionRule(rule.id), 'Rule deleted')
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+                  </div>
+                ),
+              }
+            : {}),
+        }}
+      />
       {/* Edit line modal */}
       {editLine && (
         <EditLineModal
@@ -1507,7 +1520,7 @@ export function PayrollOverview({ data, role, staffInviteHref }: PayrollOverview
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
