@@ -17,7 +17,7 @@ export function isStagingSafeNotificationMode(): boolean {
   try {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
     if (!appUrl) return false;
-    const normalized = /^https?:\\/\\//i.test(appUrl) ? appUrl : `https://${appUrl}`;
+    const normalized = appUrl.startsWith('https://') || appUrl.startsWith('http://') ? appUrl : `https://${appUrl}`;
     return new URL(normalized).hostname.toLowerCase() === deploymentHost;
   } catch {
     return false;
