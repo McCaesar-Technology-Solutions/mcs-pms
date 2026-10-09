@@ -16,6 +16,8 @@ env:
   CRON_SECRET: ci-cron-secret-not-for-production
   ARKESEL_API_KEY: ci-arkesel-key
   ARKESEL_SENDER_ID: MOJO
+  SENTRY_DSN: https://public@example.ingest.sentry.io/1
+  NEXT_PUBLIC_SENTRY_DSN: https://public@example.ingest.sentry.io/1
 
 jobs:
   build:
