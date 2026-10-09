@@ -1,28 +1,3 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/cleanup",
-      "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/cron/reservation-no-show",
-      "schedule": "5 0 * * *"
-    },
-    {
-      "path": "/api/cron/reservation-archive",
-      "schedule": "30 4 * * *"
-    },
-    {
-      "path": "/api/cron/access-jobs",
-      "schedule": "45 4 * * *"
-    },
-    {
-      "path": "/api/cron/ical-sync",
-      "schedule": "0 5 * * *"
-    },
-    {
-      "path": "/api/cron/website-occupancy",
-      "schedule": "15 5 * * *"
-    }
-  ]
+  "crons": []
 }
