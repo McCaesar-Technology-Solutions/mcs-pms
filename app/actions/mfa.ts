@@ -32,6 +32,7 @@ import {
 } from '@/lib/auth/mfa'
 import { assertRateLimit, AUTH_RATE_LIMITS, authRateKey } from '@/lib/rate-limit'
 import { sendToPhone } from '@/lib/notifications/send'
+import { isStagingSafeNotificationMode } from '@/lib/notifications/staging-safe'
 import { sendToEmail } from '@/lib/notifications/send-email'
 import { isEmailConfigured } from '@/lib/notifications/email-provider'
 import { appUrl } from '@/lib/notifications/app-url'
@@ -310,6 +311,17 @@ async function sendPhoneMfaCode(
   const rateLimitError = await assertOtpRateLimit(userId)
   if (rateLimitError) return { success: false, error: rateLimitError }
 
+  if (isStagingSafeNotificationMode()) {
+    const created = await createOtpChallenge(userId, pendingPhone ?? phone)
+    if (!created.success || !created.data) {
+      return created as MfaActionResult<{ maskedPhone: string; devCode?: string; deliveryChannel?: 'sms' | 'whatsapp' }>
+    }
+    return {
+      success: true,
+      data: { maskedPhone: maskPhone(phone), devCode: created.data.code, deliveryChannel: channel },
+    }
+  }
+
   if (shouldUseTwilioVerifyForPhone()) {
     const twilioChannel = channel === 'whatsapp' ? 'whatsapp' : 'sms'
     const sent = await sendTwilioVerification(e164, twilioChannel)
@@ -376,6 +388,14 @@ async function sendEmailMfaCode(
 ): Promise<MfaActionResult<{ maskedEmail: string; devCode?: string }>> {
   const rateLimitError = await assertOtpRateLimit(userId)
   if (rateLimitError) return { success: false, error: rateLimitError }
+
+  if (isStagingSafeNotificationMode()) {
+    const created = await createOtpChallenge(userId)
+    if (!created.success || !created.data) {
+      return created as MfaActionResult<{ maskedEmail: string; devCode?: string }>
+    }
+    return { success: true, data: { maskedEmail: maskEmail(email), devCode: created.data.code } }
+  }
 
   if (isTwilioVerifyConfigured()) {
     const sent = await sendTwilioVerification(email, 'email')
