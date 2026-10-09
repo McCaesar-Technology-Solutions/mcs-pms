@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, staging-preflight]
   push:
-    branches: [main]
+    branches: [main, staging-preflight]
 
 env:
   NEXT_PUBLIC_SUPABASE_URL: https://e2e-placeholder.supabase.co
@@ -16,6 +16,8 @@ env:
   CRON_SECRET: ci-cron-secret-not-for-production
   ARKESEL_API_KEY: ci-arkesel-key
   ARKESEL_SENDER_ID: MOJO
+  SENTRY_DSN: https://public@example.ingest.sentry.io/1
+  NEXT_PUBLIC_SENTRY_DSN: https://public@example.ingest.sentry.io/1
 
 jobs:
   build:

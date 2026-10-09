@@ -1,4 +1,5 @@
 import { isProd } from '@/lib/env'
+import { isStagingSafeNotificationMode } from '@/lib/notifications/staging-safe'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { toE164 } from '@/lib/notifications/e164'
 import {
@@ -342,6 +343,11 @@ export async function sendToPhone(
 ): Promise<SendResult[]> {
   const e164 = toE164(rawPhone)
   if (!e164) return []
+
+  if (isStagingSafeNotificationMode()) {
+    console.info(`[notify:${opts.templateKey}] suppressed by staging log-only mode`)
+    return [{ channel: opts.onlyChannels?.[0] ?? 'sms', success: true, providerId: 'staging-log-only' }]
+  }
 
   if (!(await shouldSendHotelNotification(opts.hotelId, opts.templateKey))) {
     if (process.env.NODE_ENV === 'development') {

@@ -5,6 +5,7 @@
 import { missingWhatsAppStayTemplateEnv } from '@/lib/notifications/whatsapp-templates'
 import { isResendSandboxFrom, resolveEmailFromEnv } from '@/lib/notifications/email-provider'
 import { validateDemoEnv } from '@/lib/demo/enabled'
+import { isStagingSafeNotificationMode } from '@/lib/notifications/staging-safe'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -57,9 +58,10 @@ export function validateProductionEnv(): { ok: true } | { ok: false; errors: str
     errors.push('Missing CRON_SECRET (required for scheduled jobs)')
   }
 
+  const stagingLogOnly = isStagingSafeNotificationMode()
   const smsOk = Boolean(process.env.ARKESEL_API_KEY || process.env.HUBTEL_CLIENT_ID)
   const emailOk = Boolean(process.env.RESEND_API_KEY)
-  if (!smsOk && !emailOk) {
+  if (!stagingLogOnly && !smsOk && !emailOk) {
     errors.push('Configure at least one notification provider (ARKESEL_API_KEY or RESEND_API_KEY)')
   }
 
@@ -108,10 +110,10 @@ export function validateProductionEnv(): { ok: true } | { ok: false; errors: str
 
   if (errors.length) return { ok: false, errors }
 
-  if (!process.env.SENTRY_DSN?.trim()) {
+  if (!stagingLogOnly && !process.env.SENTRY_DSN?.trim()) {
     errors.push('SENTRY_DSN is required in production')
   }
-  if (!process.env.NEXT_PUBLIC_SENTRY_DSN?.trim()) {
+  if (!stagingLogOnly && !process.env.NEXT_PUBLIC_SENTRY_DSN?.trim()) {
     errors.push('NEXT_PUBLIC_SENTRY_DSN is required in production')
   }
 

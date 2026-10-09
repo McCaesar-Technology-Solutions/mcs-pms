@@ -1,0 +1,39 @@
+name: Readiness-only diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect readiness endpoint (read-only)
+        env:
+          PRODUCTION_APP_URL: ${{ secrets.PRODUCTION_APP_URL }}
+        run: |
+          set -u
+          if [ -z "${PRODUCTION_APP_URL:-}" ]; then
+            echo "::error::PRODUCTION_APP_URL secret is missing."
+            exit 1
+          fi
+
+          response_file=$(mktemp)
+          trap 'rm -f "$response_file"' EXIT
+          status=$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' --max-time 30 "${PRODUCTION_APP_URL%/}/api/ready") || {
+            echo "::error::Request to /api/ready failed at the network/transport layer."
+            exit 1
+          }
+
+          echo "Readiness HTTP status: $status"
+          echo "Readiness response body:"
+          cat "$response_file"
+          echo
+
+          if [ "$status" != "200" ]; then
+            echo "::error::Readiness endpoint returned HTTP $status."
+            exit 1
+          fi
+          grep -q '"status":"ready"' "$response_file"

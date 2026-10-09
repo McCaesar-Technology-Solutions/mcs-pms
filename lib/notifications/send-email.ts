@@ -1,4 +1,5 @@
 import { isProd } from '@/lib/env'
+import { isStagingSafeNotificationMode } from '@/lib/notifications/staging-safe'
 import { Resend } from 'resend'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
@@ -81,6 +82,11 @@ export async function sendToEmail(
   if (!isValidEmail(email)) return { success: false, error: 'Invalid email address' }
 
   const { html, text } = renderStaffEmail(content)
+
+  if (isStagingSafeNotificationMode()) {
+    console.info(`[email:${opts.templateKey}] suppressed by staging log-only mode`)
+    return { success: true, providerId: 'staging-log-only' }
+  }
 
   if (!(await shouldSendHotelEmailNotification(opts.hotelId, opts.templateKey))) {
     if (process.env.NODE_ENV === 'development') {

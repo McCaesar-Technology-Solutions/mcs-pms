@@ -25,6 +25,9 @@ function isAllowed(rel) {
   if (rel.startsWith('components/demo/')) return true
   if (rel.startsWith('components/brand/')) return true
   if (rel.startsWith('components/errors/')) return true
+  // PWA/browser chrome suppresses service-worker registration and install hints in demo mode.
+  if (rel === 'components/pwa/service-worker-register.tsx') return true
+  if (rel === 'lib/pwa/desktop-install.ts') return true
   if (rel.startsWith('tests/')) return true
   if (rel.startsWith('lib/supabase/')) return true
   if (rel === 'lib/auth/paths.ts') return true
