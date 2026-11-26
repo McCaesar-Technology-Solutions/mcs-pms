@@ -179,7 +179,7 @@ async function main() {
     checkIn: '2028-06-01',
     checkOut: '2028-06-04',
   })
-  assert('missing nightly fails', !missing.ok && missing.code === 'MISSING_PRICE', missing.code)
+  assert('missing nightly fails', !missing.ok && missing.code === 'MISSING_PRICE', missing.ok ? undefined : missing.code)
 
   // Guest journey
   const stayIn = '2028-09-01'
@@ -437,7 +437,7 @@ async function main() {
     phone: '+233200000032',
     acceptedQuote: { ...acceptedQuote, fingerprint: '0'.repeat(64) },
   })
-  assert('tampered fingerprint rejected', !tampered.ok, tampered.code)
+  assert('tampered fingerprint rejected', !tampered.ok, tampered.ok ? undefined : tampered.code)
 
   assert('no resend key', !process.env.RESEND_API_KEY)
 
