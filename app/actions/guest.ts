@@ -349,6 +349,7 @@ export type EnrollGuestResult =
 
 export async function getEnrollmentRooms(): Promise<
   GuestActionResult<{
+    hotelId: string
     rooms: EnrollRoomOption[]
     stays: { roomId: string; checkIn: string; checkOut: string }[]
   }>
@@ -375,6 +376,7 @@ export async function getEnrollmentRooms(): Promise<
   return {
     success: true,
     data: {
+      hotelId: profile.hotel_id,
       rooms: (rooms ?? []).map((r) => {
         const cat = r.room_categories as {
           default_nightly_rate?: number
@@ -443,16 +445,16 @@ export async function enrollGuest(input: {
   const rateType = parsed.data.rateType ?? 'nightly'
   const admin = createAdminClient()
   const { getRoomRates } = await import('@/lib/pricing/room-rates')
+  const { validateStaffStayPricing } = await import('@/lib/pricing/staff-rate-policy')
   const roomRates = await getRoomRates(admin, parsed.data.roomId, staff.profile.hotel_id)
-  if (rateType === 'weekly' && roomRates.weeklyRate <= 0) {
-    return { success: false, error: 'This category has no weekly rate.' }
-  }
-  if (rateType === 'monthly' && roomRates.monthlyRate <= 0) {
-    return { success: false, error: 'This category has no monthly rate.' }
-  }
-  if (rateType === 'annual' && roomRates.annualRate <= 0) {
-    return { success: false, error: 'This category has no annual rate.' }
-  }
+  const priced = validateStaffStayPricing({
+    hotelId: staff.profile.hotel_id,
+    rateType,
+    rates: roomRates,
+    checkIn,
+    checkOut,
+  })
+  if (!priced.ok) return { success: false, error: priced.error }
   const nightlyRate = roomRates.nightlyRate
   const weeklyRate = roomRates.weeklyRate
   const monthlyRate = roomRates.monthlyRate

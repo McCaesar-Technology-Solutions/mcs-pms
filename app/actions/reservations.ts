@@ -7,8 +7,9 @@ import { z } from 'zod'
 import { requireVerifiedStaff } from '@/lib/auth/staff-session'
 import { checkInStay } from '@/app/actions/stays'
 import { findAvailableRooms, roomHasClash } from '@/lib/data/occupancy'
-import { AnnualBillingPeriodError, calculateStayTotal, type RateType } from '@/lib/pricing/stay-totals'
+import { type RateType } from '@/lib/pricing/stay-totals'
 import { getRoomRates } from '@/lib/pricing/room-rates'
+import { validateStaffStayPricing } from '@/lib/pricing/staff-rate-policy'
 import { createReservationSchema, updateReservationSchema } from '@/lib/validations'
 import { phoneSchema } from '@/lib/phone'
 import { guestIdDocumentFieldShape, parseGuestIdDocumentFields, refineGuestIdDocumentFields } from '@/lib/guests/id-document'
@@ -163,37 +164,19 @@ export async function createReservation(
 
   const admin = createAdminClient()
   const roomRates = await getRoomRates(admin, data.roomId, profile.hotel_id)
-  if (rateType === 'weekly' && roomRates.weeklyRate <= 0) {
-    return { success: false, error: 'This category has no weekly rate.' }
-  }
-  if (rateType === 'monthly' && roomRates.monthlyRate <= 0) {
-    return { success: false, error: 'This category has no monthly rate.' }
-  }
-  if (rateType === 'annual' && roomRates.annualRate <= 0) {
-    return { success: false, error: 'This category has no annual rate.' }
-  }
+  const priced = validateStaffStayPricing({
+    hotelId: profile.hotel_id,
+    rateType,
+    rates: roomRates,
+    checkIn: data.checkIn,
+    checkOut: data.checkOut,
+  })
+  if (!priced.ok) return { success: false, error: priced.error }
   const nightlyRate = roomRates.nightlyRate
   const weeklyRate = roomRates.weeklyRate
   const monthlyRate = roomRates.monthlyRate
   const annualRate = roomRates.annualRate
-
-  let total: number
-  try {
-    total = calculateStayTotal(
-      rateType,
-      data.checkIn,
-      data.checkOut,
-      nightlyRate,
-      monthlyRate,
-      weeklyRate,
-      annualRate,
-    )
-  } catch (error) {
-    if (error instanceof AnnualBillingPeriodError) {
-      return { success: false, error: error.message }
-    }
-    throw error
-  }
+  const total = priced.total
   const requestedDiscount =
     (data.discountType != null && data.discountType !== 'none') ||
     (data.discountValue ?? 0) > 0 ||
@@ -475,16 +458,6 @@ export async function updateReservation(id: string, input: unknown): Promise<Cre
       ? Number(existing.annual_rate)
       : roomRates.annualRate
 
-  if (rateType === 'weekly' && weeklyRate <= 0) {
-    return { success: false, error: 'Enter a weekly rate.' }
-  }
-  if (rateType === 'monthly' && monthlyRate <= 0) {
-    return { success: false, error: 'Enter a monthly rate.' }
-  }
-  if (rateType === 'annual' && annualRate <= 0) {
-    return { success: false, error: 'Enter an annual rate.' }
-  }
-
   if (
     await roomHasClash(supabase, profile.hotel_id, roomId, checkIn, checkOut, {
       excludeReservationId: id,
@@ -501,23 +474,15 @@ export async function updateReservation(id: string, input: unknown): Promise<Cre
     }
   }
 
-  let total: number
-  try {
-    total = calculateStayTotal(
-      rateType,
-      checkIn,
-      checkOut,
-      nightlyRate,
-      monthlyRate,
-      weeklyRate,
-      annualRate,
-    )
-  } catch (error) {
-    if (error instanceof AnnualBillingPeriodError) {
-      return { success: false, error: error.message }
-    }
-    throw error
-  }
+  const priced = validateStaffStayPricing({
+    hotelId: profile.hotel_id,
+    rateType,
+    rates: { nightlyRate, weeklyRate, monthlyRate, annualRate },
+    checkIn,
+    checkOut,
+  })
+  if (!priced.ok) return { success: false, error: priced.error }
+  const total = priced.total
   const discountFieldsProvided =
     parsed.data.discountType !== undefined ||
     parsed.data.discountValue !== undefined ||

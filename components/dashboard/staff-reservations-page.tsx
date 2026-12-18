@@ -80,6 +80,7 @@ export async function StaffReservationsPage({
             }}
             onlinePaymentsEnabled={isPaymentsEnabled()}
             hotelName={hotelName}
+            hotelId={profile?.hotel_id ?? ''}
             checkOutTime={checkoutClock.checkOutTime}
             timezone={checkoutClock.timezone}
             vatMode={hotelExport?.vatMode ?? 'exclusive'}

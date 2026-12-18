@@ -47,6 +47,7 @@ import {
 import { computeDiscountAmount } from '@/lib/billing/discount'
 import { AnnualBillingPeriodError, calculateStayTotal, type RateType } from '@/lib/pricing/stay-totals'
 import { getRoomRates } from '@/lib/pricing/room-rates'
+import { validateStaffStayPricing } from '@/lib/pricing/staff-rate-policy'
 import {
   buildGuestLoginUrl,
   stayNights,
@@ -864,36 +865,19 @@ export async function walkInCheckIn(input: unknown): Promise<
 
   const rateType = parsed.data.rateType ?? 'nightly'
   const roomRates = await getRoomRates(admin, parsed.data.roomId, profile.hotel_id)
-  if (rateType === 'weekly' && roomRates.weeklyRate <= 0) {
-    return { success: false, error: 'This category has no weekly rate.' }
-  }
-  if (rateType === 'monthly' && roomRates.monthlyRate <= 0) {
-    return { success: false, error: 'This category has no monthly rate.' }
-  }
-  if (rateType === 'annual' && roomRates.annualRate <= 0) {
-    return { success: false, error: 'This category has no annual rate.' }
-  }
+  const priced = validateStaffStayPricing({
+    hotelId: profile.hotel_id,
+    rateType,
+    rates: roomRates,
+    checkIn,
+    checkOut: parsed.data.checkOut,
+  })
+  if (!priced.ok) return { success: false, error: priced.error }
   const nightlyRate = roomRates.nightlyRate
   const weeklyRate = roomRates.weeklyRate
   const monthlyRate = roomRates.monthlyRate
   const annualRate = roomRates.annualRate
-  let total: number
-  try {
-    total = calculateStayTotal(
-      rateType,
-      checkIn,
-      parsed.data.checkOut,
-      nightlyRate,
-      monthlyRate,
-      weeklyRate,
-      annualRate,
-    )
-  } catch (error) {
-    if (error instanceof AnnualBillingPeriodError) {
-      return { success: false, error: error.message }
-    }
-    throw error
-  }
+  const total = priced.total
 
   const { data: reservation, error: resError } = await admin
     .from('reservations')

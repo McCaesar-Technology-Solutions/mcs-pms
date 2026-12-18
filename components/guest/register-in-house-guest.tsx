@@ -22,6 +22,13 @@ import {
   ModalHeader,
 } from '@/components/ui/centered-modal'
 import { ANNUAL_PERIOD_MESSAGE, previewStayTotal, type RateType } from '@/lib/pricing/stay-totals'
+import {
+  defaultStaffRateType,
+  effectiveStaffCheckOut,
+  NO_BOOKABLE_STAFF_RATE_MESSAGE,
+  restoreNonAnnualCheckOut,
+  staffRateTypeOptions,
+} from '@/lib/pricing/staff-rate-policy'
 import type { HotelTaxRates, VatMode } from '@/lib/tax'
 import { roomSellBlockLabel, roomStatusBlocksAssignment } from '@/lib/rooms/sellable'
 import { phoneSchema } from '@/lib/phone'
@@ -114,9 +121,11 @@ function RegisterInHouseGuestModal({
   const [includeTax, setIncludeTax] = useState(false)
   const [billToSameAsGuest, setBillToSameAsGuest] = useState(true)
   const [billToName, setBillToName] = useState('')
+  const [hotelId, setHotelId] = useState('')
   const [roomId, setRoomId] = useState('')
   const [checkIn, setCheckIn] = useState(today)
   const [checkOut, setCheckOut] = useState(addDaysISO(today, 1))
+  const [nonAnnualCheckOut, setNonAnnualCheckOut] = useState(addDaysISO(today, 1))
   const [rateType, setRateType] = useState<RateType>('nightly')
   const [nightlyRate, setNightlyRate] = useState('')
   const [weeklyRate, setWeeklyRate] = useState('')
@@ -155,12 +164,15 @@ function RegisterInHouseGuestModal({
         setLoadError(res.success ? 'Could not load rooms.' : res.error)
         return
       }
+      setHotelId(res.data.hotelId)
       setRooms(res.data.rooms)
       setOccupied(res.data.stays)
       const first = res.data.rooms[0]
       if (first) {
         setRoomId(first.id)
         applyRoomRates(first)
+        const nextRate = defaultStaffRateType(res.data.hotelId, first)
+        if (nextRate) setRateType(nextRate)
       }
     })()
     return () => {
@@ -168,15 +180,24 @@ function RegisterInHouseGuestModal({
     }
   }, [])
 
+  const selectedRates = {
+    nightlyRate: Number(nightlyRate || 0),
+    weeklyRate: Number(weeklyRate || 0),
+    monthlyRate: Number(monthlyRate || 0),
+    annualRate: Number(annualRate || 0),
+  }
+  const rateOptions = staffRateTypeOptions(hotelId, selectedRates)
+  const effectiveCheckOut = effectiveStaffCheckOut(rateType, checkIn, checkOut)
+
   const occupiedRoomIds = useMemo(() => {
     const set = new Set<string>()
-    if (checkOut <= checkIn) return set
+    if (effectiveCheckOut <= checkIn) return set
     for (const span of occupied) {
-      const overlaps = span.checkIn < checkOut && span.checkOut > checkIn
+      const overlaps = span.checkIn < effectiveCheckOut && span.checkOut > checkIn
       if (overlaps) set.add(span.roomId)
     }
     return set
-  }, [occupied, checkIn, checkOut])
+  }, [occupied, checkIn, effectiveCheckOut])
 
   const availableRooms = useMemo(
     () => rooms.filter((r) => !occupiedRoomIds.has(r.id) && !roomStatusBlocksAssignment(r.status)),
@@ -188,17 +209,21 @@ function RegisterInHouseGuestModal({
       const next = availableRooms[0]
       setRoomId(next?.id ?? '')
       applyRoomRates(next)
+      if (next) {
+        const nextRate = defaultStaffRateType(hotelId, next, rateType)
+        if (nextRate) setRateType(nextRate)
+      }
     }
-  }, [availableRooms, occupiedRoomIds, roomId])
+  }, [availableRooms, occupiedRoomIds, roomId, hotelId, rateType])
 
   const roomClash = Boolean(roomId) && occupiedRoomIds.has(roomId)
-  const datesValid = checkOut > checkIn && checkIn <= today && checkOut > today
+  const datesValid = effectiveCheckOut > checkIn && checkIn <= today && effectiveCheckOut > today
   const phoneValid = phoneSchema.safeParse(phone.trim()).success
 
   const total = previewStayTotal(
     rateType,
     checkIn,
-    checkOut,
+    effectiveCheckOut,
     Number(nightlyRate || 0),
     Number(monthlyRate || 0),
     Number(weeklyRate || 0),
@@ -207,7 +232,12 @@ function RegisterInHouseGuestModal({
 
   function onRoomChange(nextId: string) {
     setRoomId(nextId)
-    applyRoomRates(rooms.find((r) => r.id === nextId))
+    const room = rooms.find((r) => r.id === nextId)
+    applyRoomRates(room)
+    if (room) {
+      const nextRate = defaultStaffRateType(hotelId, room, rateType)
+      if (nextRate) setRateType(nextRate)
+    }
   }
 
   function submit() {
@@ -226,7 +256,7 @@ function RegisterInHouseGuestModal({
         ...idFields.payload,
         roomId,
         checkIn,
-        checkOut,
+        checkOut: effectiveCheckOut,
         rateType,
         nightlyRate: Number(nightlyRate || 0),
         weeklyRate: Number(weeklyRate || 0),
@@ -269,9 +299,10 @@ function RegisterInHouseGuestModal({
     datesValid &&
     name.trim().length >= 2 &&
     phoneValid &&
-    (rateType !== 'weekly' || Number(weeklyRate) > 0) &&
-    (rateType !== 'monthly' || Number(monthlyRate) > 0) &&
-    (rateType !== 'annual' || (Number(annualRate) > 0 && total != null)) &&
+    rateOptions.length > 0 &&
+    rateOptions.some((option) => option.value === rateType) &&
+    total != null &&
+    total > 0 &&
     (billToSameAsGuest || billToName.trim().length >= 2)
 
   if (result) {
@@ -428,9 +459,14 @@ function RegisterInHouseGuestModal({
           <FormField label="Departs" required hint="Must be after today">
             <input
               type="date"
-              value={checkOut}
+              value={effectiveCheckOut}
               min={addDaysISO(today, 1)}
-              onChange={(e) => setCheckOut(e.target.value)}
+              onChange={(e) => {
+                setCheckOut(e.target.value)
+                setNonAnnualCheckOut(e.target.value)
+              }}
+              readOnly={rateType === 'annual'}
+              disabled={rateType === 'annual'}
               className={APP_FIELD_CLASS}
             />
           </FormField>
@@ -460,15 +496,33 @@ function RegisterInHouseGuestModal({
 
         <FormField label="Rate type">
           <select
-            value={rateType}
-            onChange={(e) => setRateType(e.target.value as RateType)}
+            value={rateOptions.some((option) => option.value === rateType) ? rateType : ''}
+            onChange={(e) => {
+              const next = e.target.value as RateType
+              if (rateType !== 'annual' && next === 'annual') {
+                setNonAnnualCheckOut(checkOut)
+              }
+              if (rateType === 'annual' && next !== 'annual') {
+                setCheckOut(restoreNonAnnualCheckOut(checkIn, nonAnnualCheckOut, addDaysISO(today, 1)))
+              }
+              setRateType(next)
+            }}
+            disabled={rateOptions.length === 0}
             className={APP_FIELD_CLASS}
           >
-            <option value="nightly">Nightly</option>
-            <option value="weekly">Weekly</option>
-            <option value="monthly">Monthly</option>
-            <option value="annual">Annual</option>
+            {rateOptions.length === 0 ? (
+              <option value="">No bookable rate</option>
+            ) : (
+              rateOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))
+            )}
           </select>
+          {rateOptions.length === 0 && (
+            <p className="mt-2 text-sm text-amber-800">{NO_BOOKABLE_STAFF_RATE_MESSAGE}</p>
+          )}
         </FormField>
 
         {rateType === 'nightly' && (

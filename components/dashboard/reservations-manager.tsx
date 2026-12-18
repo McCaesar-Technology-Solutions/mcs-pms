@@ -93,6 +93,15 @@ import type { OccupancySpan } from '@/lib/data/occupancy'
 import { roomSellBlockLabel, roomStatusBlocksAssignment } from '@/lib/rooms/sellable'
 import { PAYMENT_METHOD_LABELS, type HotelTaxRates, type VatMode } from '@/lib/tax'
 import { ANNUAL_PERIOD_MESSAGE, previewStayTotal, rateTypeLabel } from '@/lib/pricing/stay-totals'
+import {
+  defaultStaffRateType,
+  effectiveStaffCheckOut,
+  isLegacyAnnualStay,
+  LEGACY_ANNUAL_DATES_MESSAGE,
+  NO_BOOKABLE_STAFF_RATE_MESSAGE,
+  restoreNonAnnualCheckOut,
+  staffRateTypeOptions,
+} from '@/lib/pricing/staff-rate-policy'
 import { usePagination } from '@/lib/hooks/use-pagination'
 import {
   isSecuredPaymentStatus,
@@ -215,6 +224,7 @@ interface ReservationsManagerProps {
   serverPagination?: ReservationsServerPagination
   onlinePaymentsEnabled?: boolean
   hotelName?: string
+  hotelId?: string
   checkOutTime?: string
   timezone?: string
   vatMode?: VatMode
@@ -242,6 +252,7 @@ export function ReservationsManager({
   initialPaymentStatus = 'all',
   initialPaymentSecured = false,
   hotelName = '',
+  hotelId = '',
   checkOutTime = '11:00 AM',
   timezone = 'Africa/Accra',
   vatMode = 'exclusive',
@@ -777,6 +788,7 @@ export function ReservationsManager({
         <ReservationDrawer
           reservation={selected}
           roomOptions={roomOptions}
+          hotelId={hotelId}
           staffRole={staffRole}
           onlinePaymentsEnabled={onlinePaymentsEnabled}
           initialExtendStay={initialExtendStay && selected.id === openReservationId}
@@ -828,6 +840,8 @@ export function ReservationsManager({
         <ReservationFormModal
           roomOptions={roomOptions}
           occupancySpans={occupancySpans}
+          hotelId={hotelId}
+          timezone={timezone}
           staffRole={staffRole}
           initialFlowMode={initialNewFlow === 'check_in' ? 'check_in_now' : 'book_later'}
           onClose={() => setCreating(false)}
@@ -921,6 +935,7 @@ function DiscountFields({
 interface ReservationDrawerProps {
   reservation: Reservation
   roomOptions: RoomOption[]
+  hotelId?: string
   staffRole: UserRole
   onlinePaymentsEnabled?: boolean
   initialExtendStay?: boolean
@@ -958,6 +973,7 @@ const PAYMENT_METHODS: PaymentMethod[] = [
 function ReservationDrawer({
   reservation,
   roomOptions,
+  hotelId = '',
   staffRole,
   onlinePaymentsEnabled = false,
   initialExtendStay = false,
@@ -1041,6 +1057,7 @@ function ReservationDrawer({
   const [editRoomId, setEditRoomId] = useState(reservation.roomId)
   const [editCheckIn, setEditCheckIn] = useState(reservation.checkInDate)
   const [editCheckOut, setEditCheckOut] = useState(reservation.checkOutDate)
+  const [editNonAnnualCheckOut, setEditNonAnnualCheckOut] = useState(reservation.checkOutDate)
   const [editChannel, setEditChannel] = useState<ReservationChannel>(reservation.channel)
   const [editRateType, setEditRateType] = useState<RateType>(reservation.rateType)
   const [editNightlyRate, setEditNightlyRate] = useState(String(reservation.nightlyRate))
@@ -1457,11 +1474,31 @@ function ReservationDrawer({
       reservation.status === 'dispute_hold')
   const gapMinOut = defaultEmergencyGapCheckOut(today)
   const gapMaxOut = maxEmergencyGapCheckOut(today)
-  const editDatesValid = editCheckOut > editCheckIn
+  const editRates = {
+    nightlyRate: Number(editNightlyRate || 0),
+    weeklyRate: Number(editWeeklyRate || 0),
+    monthlyRate: Number(editMonthlyRate || 0),
+    annualRate: Number(editAnnualRate || 0),
+  }
+  const editRateOptions = staffRateTypeOptions(hotelId, editRates)
+  const editLegacyAnnual = isLegacyAnnualStay(
+    reservation.rateType,
+    reservation.checkInDate,
+    reservation.checkOutDate,
+  )
+  const lockEditAnnualCheckOut =
+    editRateType === 'annual' &&
+    (!editLegacyAnnual ||
+      editCheckIn !== reservation.checkInDate ||
+      reservation.rateType !== 'annual')
+  const effectiveEditCheckOut = lockEditAnnualCheckOut
+    ? effectiveStaffCheckOut('annual', editCheckIn, editCheckOut)
+    : editCheckOut
+  const editDatesValid = effectiveEditCheckOut > editCheckIn
   const editNights = Math.max(
     1,
     Math.round(
-      (new Date(editCheckOut + 'T00:00:00').getTime() -
+      (new Date(effectiveEditCheckOut + 'T00:00:00').getTime() -
         new Date(editCheckIn + 'T00:00:00').getTime()) /
         (24 * 60 * 60 * 1000),
     ),
@@ -1469,7 +1506,7 @@ function ReservationDrawer({
   const editTotal = previewStayTotal(
     editRateType,
     editCheckIn,
-    editCheckOut,
+    effectiveEditCheckOut,
     Number(editNightlyRate || 0),
     Number(editMonthlyRate || 0),
     Number(editWeeklyRate || 0),
@@ -1945,6 +1982,17 @@ function ReservationDrawer({
                           setEditWeeklyRate(String(room.weeklyRate))
                           setEditMonthlyRate(String(room.monthlyRate))
                           setEditAnnualRate(String(room.annualRate ?? 0))
+                          const nextRate = defaultStaffRateType(
+                            hotelId,
+                            {
+                              nightlyRate: room.nightlyRate,
+                              weeklyRate: room.weeklyRate,
+                              monthlyRate: room.monthlyRate,
+                              annualRate: room.annualRate ?? 0,
+                            },
+                            editRateType,
+                          )
+                          if (nextRate) setEditRateType(nextRate)
                         }
                       }}
                       className={APP_FIELD_CLASS}
@@ -1966,11 +2014,23 @@ function ReservationDrawer({
                         className={APP_FIELD_CLASS}
                       />
                     </FormField>
-                    <FormField label="Check-out">
+                    <FormField
+                      label="Check-out"
+                      hint={
+                        lockEditAnnualCheckOut
+                          ? 'Locked to one calendar year after check-in'
+                          : undefined
+                      }
+                    >
                       <input
                         type="date"
-                        value={editCheckOut}
-                        onChange={(e) => setEditCheckOut(e.target.value)}
+                        value={effectiveEditCheckOut}
+                        onChange={(e) => {
+                          setEditCheckOut(e.target.value)
+                          setEditNonAnnualCheckOut(e.target.value)
+                        }}
+                        readOnly={lockEditAnnualCheckOut}
+                        disabled={lockEditAnnualCheckOut}
                         className={APP_FIELD_CLASS}
                       />
                     </FormField>
@@ -1992,14 +2052,39 @@ function ReservationDrawer({
                   </FormField>
                   <FormField label="Rate type">
                     <select
-                      value={editRateType}
-                      onChange={(e) => setEditRateType(e.target.value as RateType)}
+                      value={
+                        editRateOptions.some((option) => option.value === editRateType)
+                          ? editRateType
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const next = e.target.value as RateType
+                        if (editRateType !== 'annual' && next === 'annual') {
+                          setEditNonAnnualCheckOut(editCheckOut)
+                        }
+                        if (editRateType === 'annual' && next !== 'annual') {
+                          setEditCheckOut(
+                            restoreNonAnnualCheckOut(
+                              editCheckIn,
+                              editNonAnnualCheckOut,
+                              reservation.checkOutDate,
+                            ),
+                          )
+                        }
+                        setEditRateType(next)
+                      }}
+                      disabled={editRateOptions.length === 0}
                       className={APP_FIELD_CLASS}
                     >
-                      <option value="nightly">Nightly</option>
-                      <option value="weekly">Weekly (prorated)</option>
-                      <option value="monthly">Monthly (prorated)</option>
-              <option value="annual">Annual</option>
+                      {editRateOptions.length === 0 ? (
+                        <option value="">No bookable rate</option>
+                      ) : (
+                        editRateOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </FormField>
                   {editRateType === 'nightly' ? (
@@ -2054,6 +2139,16 @@ function ReservationDrawer({
                       onReasonChange={setEditDiscountReason}
                     />
                   )}
+                  {editLegacyAnnual && (
+                    <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+                      {LEGACY_ANNUAL_DATES_MESSAGE}
+                    </p>
+                  )}
+                  {editRateOptions.length === 0 && (
+                    <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+                      {NO_BOOKABLE_STAFF_RATE_MESSAGE}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-sm shadow-elevation-1">
                     <span className="text-muted-foreground">{editNights} nights</span>
                     <span className="font-bold">
@@ -2087,9 +2182,10 @@ function ReservationDrawer({
                         pending ||
                         !editDatesValid ||
                         !editGuestName.trim() ||
-                        (editRateType === 'weekly' && Number(editWeeklyRate) <= 0) ||
-                        (editRateType === 'monthly' && Number(editMonthlyRate) <= 0) ||
-                        (editRateType === 'annual' && Number(editAnnualRate) <= 0) ||
+                        editRateOptions.length === 0 ||
+                        !editRateOptions.some((option) => option.value === editRateType) ||
+                        editTotal == null ||
+                        editTotal <= 0 ||
                         (canDiscount && discountNeedsReason(editDiscountType, editDiscountReason))
                       }
                       onClick={() =>
@@ -2099,7 +2195,7 @@ function ReservationDrawer({
                               guestName: editGuestName,
                               roomId: editRoomId,
                               checkIn: editCheckIn,
-                              checkOut: editCheckOut,
+                              checkOut: effectiveEditCheckOut,
                               channel: editChannel,
                               rateType: editRateType,
                               nightlyRate: Number(editNightlyRate || 0),
@@ -3330,6 +3426,8 @@ function ReservationDrawer({
 interface ReservationFormModalProps {
   roomOptions: RoomOption[]
   occupancySpans: OccupancySpan[]
+  hotelId?: string
+  timezone?: string
   staffRole: UserRole
   initialFlowMode?: 'book_later' | 'check_in_now'
   onClose: () => void
@@ -3351,6 +3449,8 @@ interface ReservationFormModalProps {
 function ReservationFormModal({
   roomOptions,
   occupancySpans,
+  hotelId = '',
+  timezone = 'Africa/Accra',
   staffRole,
   initialFlowMode = 'book_later',
   onClose,
@@ -3360,8 +3460,14 @@ function ReservationFormModal({
   taxRates,
 }: ReservationFormModalProps) {
   const canDiscount = canApplyGuestDiscount(staffRole)
-  const today = new Date().toISOString().slice(0, 10)
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const today = hotelTodayISO(timezone)
+  const tomorrow = addDaysISO(today, 1)
+  const initialRates = {
+    nightlyRate: roomOptions[0]?.nightlyRate ?? 0,
+    weeklyRate: roomOptions[0]?.weeklyRate ?? 0,
+    monthlyRate: roomOptions[0]?.monthlyRate ?? 0,
+    annualRate: roomOptions[0]?.annualRate ?? 0,
+  }
 
   const [flowMode, setFlowMode] = useState<'book_later' | 'check_in_now'>(initialFlowMode)
   const [guestName, setGuestName] = useState('')
@@ -3371,10 +3477,13 @@ function ReservationFormModal({
   const [roomId, setRoomId] = useState(roomOptions[0]?.id ?? '')
   const [checkIn, setCheckIn] = useState(today)
   const [checkOut, setCheckOut] = useState(tomorrow)
+  const [nonAnnualCheckOut, setNonAnnualCheckOut] = useState(tomorrow)
   const [channel, setChannel] = useState<ReservationChannel>(
     flowMode === 'check_in_now' ? 'walk_in' : 'direct',
   )
-  const [rateType, setRateType] = useState<RateType>('nightly')
+  const [rateType, setRateType] = useState<RateType>(
+    defaultStaffRateType(hotelId, initialRates) ?? 'nightly',
+  )
   const [nightlyRate, setNightlyRate] = useState(String(roomOptions[0]?.nightlyRate ?? 0))
   const [weeklyRate, setWeeklyRate] = useState(String(roomOptions[0]?.weeklyRate ?? 0))
   const [monthlyRate, setMonthlyRate] = useState(String(roomOptions[0]?.monthlyRate ?? 0))
@@ -3396,6 +3505,15 @@ function ReservationFormModal({
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
+  const selectedRates = {
+    nightlyRate: Number(nightlyRate || 0),
+    weeklyRate: Number(weeklyRate || 0),
+    monthlyRate: Number(monthlyRate || 0),
+    annualRate: Number(annualRate || 0),
+  }
+  const rateOptions = staffRateTypeOptions(hotelId, selectedRates)
+  const effectiveCheckOut = effectiveStaffCheckOut(rateType, checkIn, checkOut)
+
   useEffect(() => {
     const room = roomOptions.find((r) => r.id === roomId)
     if (room) {
@@ -3403,8 +3521,19 @@ function ReservationFormModal({
       setWeeklyRate(String(room.weeklyRate))
       setMonthlyRate(String(room.monthlyRate))
       setAnnualRate(String(room.annualRate ?? 0))
+      const nextRate = defaultStaffRateType(
+        hotelId,
+        {
+          nightlyRate: room.nightlyRate,
+          weeklyRate: room.weeklyRate,
+          monthlyRate: room.monthlyRate,
+          annualRate: room.annualRate ?? 0,
+        },
+        rateType,
+      )
+      if (nextRate && nextRate !== rateType) setRateType(nextRate)
     }
-  }, [roomId, roomOptions])
+  }, [roomId, roomOptions, hotelId, rateType])
 
   useEffect(() => {
     if (flowMode === 'check_in_now') {
@@ -3413,18 +3542,18 @@ function ReservationFormModal({
     }
   }, [flowMode, today])
 
-  const datesValid = checkOut > checkIn
+  const datesValid = effectiveCheckOut > checkIn
 
   const occupiedRoomIds = useMemo(() => {
     const set = new Set<string>()
     if (!datesValid) return set
     for (const span of occupancySpans) {
       if (!span.roomId) continue
-      const overlaps = span.checkIn < checkOut && span.checkOut > checkIn
+      const overlaps = span.checkIn < effectiveCheckOut && span.checkOut > checkIn
       if (overlaps) set.add(span.roomId)
     }
     return set
-  }, [occupancySpans, checkIn, checkOut, datesValid])
+  }, [occupancySpans, checkIn, effectiveCheckOut, datesValid])
 
   const unsellableRoomIds = useMemo(() => {
     const set = new Set<string>()
@@ -3446,14 +3575,14 @@ function ReservationFormModal({
   const nights = Math.max(
     1,
     Math.round(
-      (new Date(checkOut + 'T00:00:00').getTime() - new Date(checkIn + 'T00:00:00').getTime()) /
+      (new Date(effectiveCheckOut + 'T00:00:00').getTime() - new Date(checkIn + 'T00:00:00').getTime()) /
         (24 * 60 * 60 * 1000),
     ),
   )
   const total = previewStayTotal(
     rateType,
     checkIn,
-    checkOut,
+    effectiveCheckOut,
     Number(nightlyRate || 0),
     Number(monthlyRate || 0),
     Number(weeklyRate || 0),
@@ -3467,7 +3596,7 @@ function ReservationFormModal({
         guestName,
         roomId,
         checkIn,
-        checkOut,
+        checkOut: effectiveCheckOut,
         channel,
         rateType,
         nightlyRate: Number(nightlyRate || 0),
@@ -3548,9 +3677,10 @@ function ReservationFormModal({
     guestName.trim().length >= 2 &&
     (flowMode !== 'check_in_now' || phone.trim().length > 0) &&
     (flowMode !== 'check_in_now' || billToSameAsGuest || billToName.trim().length >= 2) &&
-    (rateType !== 'weekly' || Number(weeklyRate) > 0) &&
-    (rateType !== 'monthly' || Number(monthlyRate) > 0) &&
-    (rateType !== 'annual' || (Number(annualRate) > 0 && total != null)) &&
+    rateOptions.length > 0 &&
+    rateOptions.some((option) => option.value === rateType) &&
+    total != null &&
+    total > 0 &&
     (!canDiscount || !discountNeedsReason(discountType, discountReason))
 
   if (portalUrl) {
@@ -3734,11 +3864,19 @@ function ReservationFormModal({
               className={APP_FIELD_CLASS}
             />
           </FormField>
-          <FormField label="Check-out">
+          <FormField
+            label="Check-out"
+            hint={rateType === 'annual' ? 'Locked to one calendar year after check-in' : undefined}
+          >
             <input
               type="date"
-              value={checkOut}
-              onChange={(e) => setCheckOut(e.target.value)}
+              value={effectiveCheckOut}
+              onChange={(e) => {
+                setCheckOut(e.target.value)
+                setNonAnnualCheckOut(e.target.value)
+              }}
+              readOnly={rateType === 'annual'}
+              disabled={rateType === 'annual'}
               className={APP_FIELD_CLASS}
             />
           </FormField>
@@ -3825,14 +3963,30 @@ function ReservationFormModal({
           </FormField>
           <FormField label="Rate type">
             <select
-              value={rateType}
-              onChange={(e) => setRateType(e.target.value as RateType)}
+              value={rateOptions.some((option) => option.value === rateType) ? rateType : ''}
+              onChange={(e) => {
+                const next = e.target.value as RateType
+                if (rateType !== 'annual' && next === 'annual') {
+                  setNonAnnualCheckOut(checkOut)
+                }
+                if (rateType === 'annual' && next !== 'annual') {
+                  const restored = restoreNonAnnualCheckOut(checkIn, nonAnnualCheckOut, tomorrow)
+                  setCheckOut(restored)
+                }
+                setRateType(next)
+              }}
+              disabled={rateOptions.length === 0}
               className={APP_FIELD_CLASS}
             >
-              <option value="nightly">Nightly</option>
-              <option value="weekly">Weekly (prorated)</option>
-              <option value="monthly">Monthly (prorated)</option>
-              <option value="annual">Annual</option>
+              {rateOptions.length === 0 ? (
+                <option value="">No bookable rate</option>
+              ) : (
+                rateOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))
+              )}
             </select>
           </FormField>
         </div>
@@ -3907,6 +4061,12 @@ function ReservationFormModal({
                 ).toLocaleString()}`}
           </span>
         </div>
+
+        {rateOptions.length === 0 && (
+          <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+            {NO_BOOKABLE_STAFF_RATE_MESSAGE}
+          </p>
+        )}
 
         {error && (
           <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</p>
